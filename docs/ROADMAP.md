@@ -56,18 +56,18 @@ cmake --preset Debug && cmake --build --preset Debug
 | 8 | 1-player on target | Bot moves within time budget with thinking indicator; difficulty select | ✅ Done |
 | 9 | Audio: TIM6 + DMA + synth + sound events | Menu/rotate/click/win/lose cues, no pops | ✅ Done |
 | 10 | Auto backlight | Smooth tracking of room light | ✅ Done (also drives LED brightness) |
-| 11 | Battery monitor + low LED + cutoff + Shutdown | Bench-supply sweep; sleep current measured | 🟡 Partial: startup estimate and Shutdown (auto off) done; in-game monitoring, low-battery LED and cutoff not yet; sleep current not measured |
+| 11 | Battery monitor + low LED + cutoff + Shutdown | Bench-supply sweep; sleep current measured | 🟡 Partial: startup estimate, Shutdown (auto off), in-game monitoring, low-battery LED and cutoff done; not yet bench-tested with a supply sweep; sleep current not measured |
 | 12 | Polish: animations, IWDG watchdog, flash budget, optional settings persistence | Release build fits comfortably | 🟡 Partial: animations, settings persistence, sound/debug settings and a flash-budget check done; IWDG not yet |
 
 ### Remaining work
 
-- **Battery (M11)**: periodic VREFINT-compensated readings during play, low-battery LED at ~4.4 V,
-  cutoff to Shutdown at ~4.0 V; bench-supply sweep; measure the Shutdown floor current.
+- **Battery (M11)**: bench-supply sweep to check the LED and cutoff thresholds on hardware (and
+  how far the pack sags under sound and full-brightness LEDs); measure the Shutdown floor current.
 - **Watchdog (M12)**: IWDG, refreshed from the main loop and the bot's progress callback.
 - **Flash ECC at boot**: a settings write cut off by power loss can leave a word that raises an
   NMI when read; handle it in `NMI_Handler` (erase the settings page, reset).
-- **Flash budget**: Debug builds use ~83% of flash (Release ~47%), leaving ~9 KB below the
-  settings page. The post-build check fails the build if the image reaches it.
+- **Flash budget**: Debug builds use ~90% of flash (Release ~52%), leaving ~4 KB below the
+  settings page, so Debug is getting tight. The post-build check fails the build if the image reaches it.
 - **Bot strength (optional)**: a 4–8 KB transposition table would let Hard search deeper.
 
 ## Design notes (as built)
@@ -107,7 +107,11 @@ cmake --preset Debug && cmake --build --preset Debug
 - **Debug mode**: in 1-player games shows the bot's last search (depth, nodes, time) and who it
   thinks is ahead; in 2-player games, a quick 5-ply search shows who is ahead.
 - **Battery** (`battery.cpp`): pack voltage from the divider with VDDA measured against VREFINT;
-  shown at startup as a percent along an alkaline discharge curve (4.0 V = 0%).
+  shown at startup as a percent along an alkaline discharge curve (4.0 V = 0%). During play
+  (`battery_monitor.cpp`) it is read every 0.5 s with VDDA re-measured each time, averaged over
+  ~4 s so sags under load are ignored; the low-battery LED turns on below 4.4 V and off above
+  4.5 V. Once the average stays below 4.0 V for 5 s (or the startup reading is already below
+  it), the LCD shows BATTERY EMPTY for 3 s and it shuts down, without saving settings.
 - **Auto off / Shutdown** (`power.cpp`): after 5 minutes without input: speaker off → IS31
   software shutdown → display sleep → backlight off → STM32 Shutdown, no wake source. PWR
   pull-ups/downs hold only the display lines that lack external resistors (PB8 up, PB9–PB11

@@ -22,6 +22,7 @@ constexpr uint32_t kStartupMs = 1500;  // startup screen; a click skips it
 constexpr uint8_t kLowBatteryPercent = 10;
 constexpr uint32_t kAutoOffMs = 5 * 60 * 1000;  // no input for this long -> shut down
 constexpr uint32_t kAutoOffNoticeMs = 1500;     // "AUTO OFF" message before going dark
+constexpr uint32_t kBatteryNoticeMs = 3000;     // "BATTERY EMPTY" message before going dark
 
 constexpr menu::Item kMainItems[] = {
     {"1 PLAYER", menu::Choice::OnePlayer, true},
@@ -87,21 +88,33 @@ bool is_activity(const input::Events& in) {
 }
 
 // Says why it went dark, then turns everything off until the next power cycle.
-[[noreturn]] void auto_off(led::Matrix& matrix, lcd::Display& screen) {
-    save_settings();  // in case it timed out on the settings screen
+[[noreturn]] void shut_down_with(led::Matrix& matrix, lcd::Display& screen, const char* line1,
+                                 const char* line2, uint32_t notice_ms) {
     sound::stop();
     matrix.clear();
     matrix.show();
     screen.clear();
-    centered(screen, 1, "AUTO OFF");
-    centered(screen, 2, "POWER CYCLE TO WAKE");
+    centered(screen, 1, line1);
+    centered(screen, 2, line2);
     screen.show();
-    HAL_Delay(kAutoOffNoticeMs);
+    HAL_Delay(notice_ms);
     power::shut_down(matrix, screen);
 }
 
+[[noreturn]] void auto_off(led::Matrix& matrix, lcd::Display& screen) {
+    save_settings();  // in case it timed out on the settings screen
+    shut_down_with(matrix, screen, "AUTO OFF", "POWER CYCLE TO WAKE", kAutoOffNoticeMs);
+}
+
+// Below 4.0 V the 3.3 V rail is about to sag, so stop cleanly instead of browning out. Settings
+// aren't saved: a flash write could be cut short (any change made on the settings screen is lost).
+[[noreturn]] void battery_empty(led::Matrix& matrix, lcd::Display& screen) {
+    shut_down_with(matrix, screen, "BATTERY EMPTY", "REPLACE BATTERIES", kBatteryNoticeMs);
+}
+
 // Title and battery estimate. Read before the LEDs light, while the pack is lightly loaded.
-void show_startup(lcd::Display& screen) {
+// Returns the pack voltage in mV (0 if it couldn't be read).
+uint32_t show_startup(lcd::Display& screen) {
     screen.clear();
     centered(screen, 0, "CONNECT FOUR");
 
@@ -153,6 +166,7 @@ void show_startup(lcd::Display& screen) {
         }
         HAL_Delay(kLoopMs);
     }
+    return mv;
 }
 
 }  // namespace
@@ -173,8 +187,13 @@ extern "C" void app_main(void) {
     settings::update(HAL_GetTick());  // backlight on at the saved or room-matched level
     screen.init();
     input::init();
-    show_startup(screen);
+    const uint32_t startup_mv = show_startup(screen);
+    // Even at rest the pack is below cutoff: don't start (it would only brown out mid-game).
+    if (startup_mv != 0 && startup_mv < battery::Monitor::kCutoffMv) {
+        battery_empty(matrix, screen);
+    }
     wait_for_leds(matrix, screen);
+    battery::start(startup_mv, HAL_GetTick());
 
     enum class Mode : uint8_t { MainMenu, LevelMenu, Match, Settings };
     Mode mode = Mode::MainMenu;
@@ -188,6 +207,9 @@ extern "C" void app_main(void) {
             last_input_ms = now;
         } else if (now - last_input_ms >= kAutoOffMs) {
             auto_off(matrix, screen);
+        }
+        if (battery::update(now) == battery::Level::Cutoff) {
+            battery_empty(matrix, screen);
         }
         switch (mode) {
             case Mode::MainMenu:

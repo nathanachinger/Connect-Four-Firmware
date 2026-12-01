@@ -22,6 +22,9 @@ constexpr Point kCurve[] = {
 };
 constexpr uint8_t kCells = 4;
 
+Monitor g_monitor;
+uint32_t g_next_sample_ms = 0;
+
 }  // namespace
 
 bool init() { return adc::init(); }
@@ -51,6 +54,23 @@ uint8_t percent_from_mv(uint32_t pack_mv) {
     const uint32_t pct = lo.percent + (cell - lo.cell_mv) * (hi.percent - lo.percent) /
                                           (hi.cell_mv - lo.cell_mv);
     return static_cast<uint8_t>((pct + 2) / 5 * 5);
+}
+
+void start(uint32_t startup_mv, uint32_t now_ms) {
+    g_monitor.reset(startup_mv, now_ms);
+    g_next_sample_ms = now_ms + Monitor::kSampleMs;
+}
+
+Level update(uint32_t now_ms) {
+    if (static_cast<int32_t>(now_ms - g_next_sample_ms) >= 0) {
+        g_next_sample_ms = now_ms + Monitor::kSampleMs;
+        // VDDA is the ADC's reference; re-measure it so the reading doesn't drift with it.
+        adc::measure_vdda_mv();
+        const Level level = g_monitor.update(read_mv(), now_ms);
+        HAL_GPIO_WritePin(LOW_BAT_LED_GPIO_Port, LOW_BAT_LED_Pin,
+                          level == Level::Ok ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    }
+    return g_monitor.level();
 }
 
 }  // namespace battery

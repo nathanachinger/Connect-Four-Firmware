@@ -18,6 +18,8 @@ LCD, and a rotary encoder handles all input.
 - **Settings**: brightness (auto or 1–10), sound effects on/off and debug mode, saved across
   power cycles
 - **Battery estimate** on the startup screen, with a low-battery warning
+- **Battery monitoring** during play: the low-battery LED lights at 4.4 V, and below 4.0 V the
+  game says BATTERY EMPTY and shuts down cleanly instead of browning out
 - **Auto off** after 5 minutes without input, into the MCU's lowest-power mode until the next
   power cycle
 - **Debug mode**: bot insights on the LCD (who is ahead, the bot's search depth and positions
@@ -26,9 +28,6 @@ LCD, and a rotary encoder handles all input.
   also after a game ends
 - **Pause menu** (hold during a game): resume, get a hint and quit. A hint blinks a piece
   where the best move would land, for the rest of your turn
-
-Planned: battery monitoring during play, with the low-battery LED and an automatic cutoff
-(see [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 ## Controls
 
@@ -111,6 +110,6 @@ Development is tracked as milestones in [docs/ROADMAP.md](docs/ROADMAP.md).
 - [x] **M8**: one-player mode against the bot
 - [x] **M9**: sound effects
 - [x] **M10**: automatic brightness
-- [ ] **M11**: battery handling (startup estimate and auto off done; in-game monitoring, low-battery
-  LED and cutoff to do)
+- [ ] **M11**: battery handling (startup estimate, auto off, low-battery LED and 4.0 V cutoff done;
+  bench-supply test and sleep current measurement to do)
 - [ ] **M12**: polish (settings persistence done; watchdog to do)

@@ -55,6 +55,7 @@ set(APP_SOURCES
     app/audio.cpp
     app/backlight.cpp
     app/battery.cpp
+    app/battery_monitor.cpp
     app/board.cpp
     app/bot.cpp
     app/display.cpp
